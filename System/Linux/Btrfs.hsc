@@ -78,7 +78,7 @@ module System.Linux.Btrfs
     , startSyncFd, startSync
     , waitSyncFd, waitSync
     -- * Inspect internal
-    , resolveLogicalFd, resolveLogical
+    , resolveLogicalFd, resolveLogical, resolveLogicalV2
     , resolveInodeFd, resolveInode
     , lookupInodeFd, lookupInode
     -- * Miscellaneous
@@ -958,14 +958,17 @@ waitSync path = withFd path ReadOnly waitSyncFd
 
 --------------------------------------------------------------------------------
 
-resolveLogicalFd :: Fd -> FileSize -> IO ([(InodeNum, FileSize, SubvolId)], Int)
-resolveLogicalFd rootFd logical =
+resolveLogicalFd :: Fd -> FileSize -> Int -> Word64 -> IO ([(InodeNum, FileSize, SubvolId)], Int)
+resolveLogicalFd rootFd logical version flags =
     allocaBytes inodesSize $ \inodes ->
     allocaBytesZero (#size struct btrfs_ioctl_logical_ino_args) $ \lia -> do
         (#poke struct btrfs_ioctl_logical_ino_args, logical) lia logical
         (#poke struct btrfs_ioctl_logical_ino_args, size   ) lia (fromIntegral inodesSize :: Word64)
         (#poke struct btrfs_ioctl_logical_ino_args, inodes ) lia inodes
-        throwErrnoIfMinus1_ "resolveLogical" $ ioctl rootFd (#const BTRFS_IOC_LOGICAL_INO) lia
+        case version of
+          1 -> throwErrnoIfMinus1_ "resolveLogical" $ ioctl rootFd (#const BTRFS_IOC_LOGICAL_INO) lia
+          _ -> do (#poke struct btrfs_ioctl_logical_ino_args, flags) lia flags
+                  throwErrnoIfMinus1_ "resolveLogicalV2" $ ioctl rootFd (#const BTRFS_IOC_LOGICAL_INO_V2) lia
         elemMissed <- (#peek struct btrfs_data_container, elem_missed) inodes :: IO Word32
         count      <- (#peek struct btrfs_data_container, elem_cnt   ) inodes :: IO Word32
         let val = (#ptr struct btrfs_data_container, val) inodes :: Ptr Word64
@@ -992,7 +995,17 @@ resolveLogical
     -> IO ([(InodeNum, FileSize, SubvolId)], Int)
 resolveLogical rootPath logical =
     withFd rootPath ReadOnly $ \fd ->
-        resolveLogicalFd fd logical
+        resolveLogicalFd fd logical 1 0
+
+---- | Same as 'resolveLogical' but calls the @BTRFS_IOC_LOGICAL_INO_V2@ @ioctl@.
+resolveLogicalV2
+    :: FILEPATH -- ^ The mount point of the volume (or any file in that volume).
+    -> FileSize -- ^ The physical byte offset in the underlying block device.
+    -> Word64   -- ^ @btrfs_ioctl_logical_ino_args@ flags.
+    -> IO ([(InodeNum, FileSize, SubvolId)], Int)
+resolveLogicalV2 rootPath logical flags =
+    withFd rootPath ReadOnly $ \fd ->
+        resolveLogicalFd fd logical 2 flags
 
 resolveInodeFd :: Fd -> InodeNum -> IO ([FILEPATH], Int)
 resolveInodeFd subvolFd inum =
