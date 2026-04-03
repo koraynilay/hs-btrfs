@@ -37,11 +37,11 @@ main = do
 withReadFd :: FilePath -> (Fd -> IO r) -> IO r
 withReadFd path action =
     bracket
-        (openFd path ReadOnly Nothing defaultFileFlags {nonBlock = True})
+        (openFd path ReadOnly defaultFileFlags {nonBlock = True})
         closeFd action
 
 withWriteFd :: FilePath -> FileMode -> (Fd -> IO r) -> IO r
 withWriteFd path mode action =
     bracket
-        (openFd path WriteOnly (Just mode) defaultFileFlags {trunc = True})
+        (openFd path WriteOnly defaultFileFlags {trunc = True, creat = Just mode})
         closeFd action
