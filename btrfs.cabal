@@ -110,6 +110,16 @@ executable btrfs-list-subvols
   default-language:    Haskell2010
   ghc-options:         -Wall
 
+executable btrfs-logical-resolve
+  hs-source-dirs:      examples
+  main-is:             btrfs-logical-resolve.hs
+  if !flag(examples)
+    buildable:           False
+  else
+    build-depends:       base >=4.6 && <5, btrfs
+  default-language:    Haskell2010
+  ghc-options:         -Wall
+
 executable btrfs-print-creation-time
   hs-source-dirs:      examples
   include-dirs:        include
